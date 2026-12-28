@@ -1,0 +1,819 @@
+openapi: 3.1.0
+info:
+  title: Food Ordering and Delivery Website API
+  version: 1.0.0
+  description: Contracts derived from feature FR-001 through FR-028. All totals
+    are computed from catalog prices by the service layer; client-supplied
+    totals are ignored.
+servers:
+  - url: /api
+    description: Same-origin Vercel deployment
+security:
+  - sessionCookie: []
+tags:
+  - name: Discovery
+  - name: Cart
+  - name: Account
+  - name: Orders
+  - name: Admin
+paths:
+  /restaurants:
+    get:
+      tags: [Discovery]
+      summary: List active restaurants
+      security: []
+      responses:
+        '200':
+          description: Active restaurants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Restaurant'
+  /restaurants/{restaurantId}/menu:
+    get:
+      tags: [Discovery]
+      summary: Get a restaurant menu grouped by category
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RestaurantId'
+      responses:
+        '200':
+          description: Menu with categories and items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Menu'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /search/dishes:
+    get:
+      tags: [Discovery]
+      summary: Search dishes by name or description
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+      responses:
+        '200':
+          description: Matching dishes; empty array when nothing matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FoodItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /cart:
+    get:
+      tags: [Cart]
+      summary: Get the current cart with line and grand totals
+      security: []
+      responses:
+        '200':
+          description: Current cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+  /cart/lines:
+    post:
+      tags: [Cart]
+      summary: Add an available dish to the cart
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [foodItemId, quantity]
+              properties:
+                foodItemId:
+                  type: string
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '409':
+          description: Item unavailable or cart belongs to a different restaurant
+  /cart/lines/{lineId}:
+    patch:
+      tags: [Cart]
+      summary: Change a cart line quantity
+      security: []
+      parameters:
+        - name: lineId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+    delete:
+      tags: [Cart]
+      summary: Remove a cart line
+      security: []
+      parameters:
+        - name: lineId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+  /auth/register:
+    post:
+      tags: [Account]
+      summary: Register a customer account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationRequest'
+      responses:
+        '201':
+          description: Account created
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email already registered
+  /auth/login:
+    post:
+      tags: [Account]
+      summary: Log in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Session established
+        '401':
+          description: Invalid credentials
+  /auth/logout:
+    post:
+      tags: [Account]
+      summary: End the current session
+      responses:
+        '204':
+          description: Session ended
+  /account/profile:
+    get:
+      tags: [Account]
+      summary: Get the signed-in customer's profile
+      responses:
+        '200':
+          description: Own profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [Account]
+      summary: Update the signed-in customer's profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+  /account/addresses:
+    get:
+      tags: [Account]
+      summary: List the customer's saved addresses
+      responses:
+        '200':
+          description: Saved addresses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Address'
+    post:
+      tags: [Account]
+      summary: Save a delivery address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressInput'
+      responses:
+        '201':
+          description: Saved address
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /account/addresses/{addressId}:
+    patch:
+      tags: [Account]
+      summary: Edit one of the customer's addresses
+      parameters:
+        - $ref: '#/components/parameters/AddressId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressInput'
+      responses:
+        '200':
+          description: Updated address
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+    delete:
+      tags: [Account]
+      summary: Delete one of the customer's addresses
+      parameters:
+        - $ref: '#/components/parameters/AddressId'
+      responses:
+        '204':
+          description: Address deleted
+  /orders:
+    post:
+      tags: [Orders]
+      summary: Place an order from the current cart
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 100
+          description: Unique key per checkout attempt; repeats return the
+            original order instead of creating another.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [addressId, paymentMethod]
+              properties:
+                addressId:
+                  type: string
+                paymentMethod:
+                  $ref: '#/components/schemas/PaymentMethod'
+      responses:
+        '201':
+          description: Order created with correct total
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Empty cart, unavailable item, unserviced address, or
+            duplicate idempotency key with different content
+    get:
+      tags: [Orders]
+      summary: List the signed-in customer's orders
+      responses:
+        '200':
+          description: Own orders with current status
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+  /orders/{orderId}:
+    get:
+      tags: [Orders]
+      summary: Get one of the customer's orders with status history
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Own order and status events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/restaurants:
+    post:
+      tags: [Admin]
+      summary: Create a restaurant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestaurantInput'
+      responses:
+        '201':
+          description: Created restaurant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Restaurant'
+    get:
+      tags: [Admin]
+      summary: List restaurants including closed ones
+      responses:
+        '200':
+          description: All restaurants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Restaurant'
+  /admin/categories:
+    post:
+      tags: [Admin]
+      summary: Create a category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [restaurantId, name]
+              properties:
+                restaurantId:
+                  type: string
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+      responses:
+        '201':
+          description: Created category
+  /admin/food-items:
+    post:
+      tags: [Admin]
+      summary: Create a food item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FoodItemInput'
+      responses:
+        '201':
+          description: Created food item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoodItem'
+  /admin/food-items/{itemId}:
+    patch:
+      tags: [Admin]
+      summary: Update name, description, price, category, or availability
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                description:
+                  type: string
+                  maxLength: 500
+                priceMinorUnits:
+                  type: integer
+                  minimum: 1
+                categoryId:
+                  type: string
+                available:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated item; previously placed orders are unchanged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoodItem'
+  /admin/orders:
+    get:
+      tags: [Admin]
+      summary: List every customer order
+      responses:
+        '200':
+          description: All orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+  /admin/orders/{orderId}/status:
+    post:
+      tags: [Admin]
+      summary: Advance an order to the next valid status
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [toStatus]
+              properties:
+                toStatus:
+                  $ref: '#/components/schemas/OrderStatus'
+      responses:
+        '200':
+          description: Updated order with timestamped status event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+        '409':
+          description: Invalid transition such as delivered back to preparing
+  /admin/change-records:
+    get:
+      tags: [Admin]
+      summary: Review admin catalog and order changes
+      responses:
+        '200':
+          description: Change records with admin identity and time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminChangeRecord'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Database-backed session issued by Better Auth
+  parameters:
+    RestaurantId:
+      name: restaurantId
+      in: path
+      required: true
+      schema:
+        type: string
+    AddressId:
+      name: addressId
+      in: path
+      required: true
+      schema:
+        type: string
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    NotFound:
+      description: Resource not found or not visible to the caller
+    Unauthorized:
+      description: Sign-in required
+    ValidationError:
+      description: Invalid input with a non-revealing message
+  schemas:
+    Restaurant:
+      type: object
+      required: [id, name, status]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [active, closed]
+    RestaurantInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 500
+    FoodItemInput:
+      type: object
+      required: [restaurantId, categoryId, name, priceMinorUnits]
+      properties:
+        restaurantId:
+          type: string
+        categoryId:
+          type: string
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 500
+        priceMinorUnits:
+          type: integer
+          minimum: 1
+        available:
+          type: boolean
+    FoodItem:
+      type: object
+      required: [id, restaurantId, categoryId, name, priceMinorUnits, available]
+      properties:
+        id:
+          type: string
+        restaurantId:
+          type: string
+        categoryId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        priceMinorUnits:
+          type: integer
+          minimum: 1
+        available:
+          type: boolean
+    Menu:
+      type: object
+      required: [restaurantId, categories]
+      properties:
+        restaurantId:
+          type: string
+        categories:
+          type: array
+          items:
+            type: object
+            required: [id, name, items]
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              items:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FoodItem'
+    Cart:
+      type: object
+      required: [id, lines, grandTotalMinorUnits]
+      properties:
+        id:
+          type: string
+        restaurantId:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            required: [id, foodItemId, name, quantity, lineTotalMinorUnits]
+            properties:
+              id:
+                type: string
+              foodItemId:
+                type: string
+              name:
+                type: string
+              quantity:
+                type: integer
+              lineTotalMinorUnits:
+                type: integer
+              unavailable:
+                type: boolean
+        grandTotalMinorUnits:
+          type: integer
+    Account:
+      type: object
+      required: [id, email, displayName, role]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        role:
+          type: string
+          enum: [customer, admin]
+    RegistrationRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 12
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 80
+    AddressInput:
+      type: object
+      required: [label, line1, city, postalCode, country]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 40
+        line1:
+          type: string
+          minLength: 1
+          maxLength: 160
+        line2:
+          type: string
+          maxLength: 160
+        city:
+          type: string
+          minLength: 1
+          maxLength: 80
+        postalCode:
+          type: string
+          minLength: 1
+          maxLength: 20
+        country:
+          type: string
+          minLength: 2
+          maxLength: 2
+        isDefault:
+          type: boolean
+    Address:
+      allOf:
+        - $ref: '#/components/schemas/AddressInput'
+        - type: object
+          required: [id, accountId, isServiced]
+          properties:
+            id:
+              type: string
+            accountId:
+              type: string
+            isServiced:
+              type: boolean
+    PaymentMethod:
+      type: string
+      enum: [card_on_delivery, cash_on_delivery, wallet]
+    OrderStatus:
+      type: string
+      enum: [pending, preparing, out_for_delivery, delivered]
+    Order:
+      type: object
+      required: [id, accountId, status, totalMinorUnits, createdAt]
+      properties:
+        id:
+          type: string
+        accountId:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+        totalMinorUnits:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+    OrderLineSnapshot:
+      type: object
+      required: [foodItemId, nameSnapshot, unitPriceMinorUnits, quantity,
+        lineTotalMinorUnits]
+      properties:
+        foodItemId:
+          type: string
+        nameSnapshot:
+          type: string
+        unitPriceMinorUnits:
+          type: integer
+        quantity:
+          type: integer
+        lineTotalMinorUnits:
+          type: integer
+    StatusEvent:
+      type: object
+      required: [id, toStatus, occurredAt]
+      properties:
+        id:
+          type: string
+        fromStatus:
+          $ref: '#/components/schemas/OrderStatus'
+        toStatus:
+          $ref: '#/components/schemas/OrderStatus'
+        changedBy:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+    OrderDetail:
+      allOf:
+        - $ref: '#/components/schemas/Order'
+        - type: object
+          required: [lines, events]
+          properties:
+            lines:
+              type: array
+              items:
+                $ref: '#/components/schemas/OrderLineSnapshot'
+            events:
+              type: array
+              items:
+                $ref: '#/components/schemas/StatusEvent'
+    AdminChangeRecord:
+      type: object
+      required: [id, adminId, action, targetId, occurredAt]
+      properties:
+        id:
+          type: string
+        adminId:
+          type: string
+        action:
+          type: string
+        targetId:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
